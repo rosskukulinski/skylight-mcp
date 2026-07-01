@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Star management tools.** Three new tools for managing the "stars" (reward
+  points) kids earn on the Skylight chore chart:
+  - **`set_chore_stars`** — set or edit the star value on an existing chore
+    (`PATCH /api/frames/{frameId}/chores/{id}` with `reward_points`). Base tool.
+  - **`grant_stars`** — award stars directly to a kid's profile
+    (`POST /api/frames/{frameId}/reward_points`). Plus-only.
+  - **`deduct_stars`** — remove stars from a kid's profile. Plus-only.
+
+  Kids can be resolved by profile name or category ID, and star amounts are
+  validated as bounded integers.
+
 ## [2.0.1] - 2026-04-19
 
 Docs + metadata only. No runtime code changes.
