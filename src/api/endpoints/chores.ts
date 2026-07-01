@@ -185,6 +185,30 @@ export async function updateChoreTemplate(
 }
 
 /**
+ * Set the star value on an existing chore.
+ *
+ * On the Skylight chore chart, a chore's "stars" are its `reward_points`
+ * attribute (confirmed against GET /chores responses and the generated
+ * OpenAPI types — see ChoreAttributes.reward_points). Pass 0 to clear.
+ *
+ * Uses PATCH with a flat body, matching updateChoreTemplate: PATCH edits the
+ * chore in place without splitting a recurring series (unlike a PUT on an
+ * instance ID). The generated spec only documents PUT/DELETE on this path, but
+ * the PATCH-with-flat-body variant is already used elsewhere in this repo.
+ */
+export async function setChoreStars(choreId: string, stars: number): Promise<ChoreResource> {
+  const client = getClient();
+  const body: Record<string, unknown> = { reward_points: stars };
+
+  const response = await client.request<ChoreResponse>(
+    `/api/frames/{frameId}/chores/${choreId}`,
+    { method: "PATCH", body }
+  );
+
+  return response.data;
+}
+
+/**
  * Delete a chore
  */
 export async function deleteChore(choreId: string, applyTo?: string): Promise<void> {
