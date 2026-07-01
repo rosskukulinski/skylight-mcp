@@ -1,10 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { getChores, createChore, updateChore, updateChoreTemplate, deleteChore } from "../api/endpoints/chores.js";
+import { getChores, createChore, updateChore, updateChoreTemplate, setChoreStars, deleteChore } from "../api/endpoints/chores.js";
 import { findCategoryByName } from "../api/endpoints/categories.js";
 import { getTodayDate, getDateOffset, parseDate, parseTime, formatDateForDisplay } from "../utils/dates.js";
 import { formatErrorForMcp } from "../utils/errors.js";
+import { MAX_STARS } from "../utils/stars.js";
 import { getConfig } from "../config.js";
 
 export function registerChoreTools(server: McpServer): void {
@@ -393,6 +394,61 @@ Returns: The updated chore details.`,
             {
               type: "text" as const,
               text: `Updated chore: "${chore.attributes.summary}"${statusText}`,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [{ type: "text" as const, text: formatErrorForMcp(error) }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // set_chore_stars tool
+  server.tool(
+    "set_chore_stars",
+    `Set or edit the star (reward point) value on an existing chore.
+
+On the Skylight chore chart, a chore's "stars" are the reward points a kid
+earns for completing it. Use this to change how many stars a chore is worth.
+
+Use this when:
+- "Make the dishes chore worth 3 stars"
+- "Change 'walk the dog' to 5 stars"
+- "This chore shouldn't give any stars" (set stars to 0)
+
+Parameters:
+- choreId (required): ID of the chore (from get_chores)
+- stars (required): Star value to set (0 to ${MAX_STARS}; 0 clears the reward)
+
+Note: This edits the chore in place. For a recurring chore it updates the
+series without splitting it, so all future instances get the new star value.
+
+Returns: The updated chore details.`,
+    {
+      choreId: z.string().describe("ID of the chore to update (from get_chores)"),
+      stars: z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_STARS)
+        .describe(`Star (reward point) value to set (0-${MAX_STARS}; 0 clears the reward)`),
+    },
+    async ({ choreId, stars }) => {
+      try {
+        const chore = await setChoreStars(choreId, stars);
+        const points = chore.attributes.reward_points ?? stars;
+
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text:
+                points === 0
+                  ? `Cleared stars on chore "${chore.attributes.summary}"`
+                  : `Set chore "${chore.attributes.summary}" to ${points} star${points === 1 ? "" : "s"}`,
             },
           ],
         };

@@ -12,7 +12,23 @@ import {
   unredeemReward,
 } from "../api/endpoints/rewards.js";
 import { findCategoryByName, getCategories } from "../api/endpoints/categories.js";
+import type { CategoryResource } from "../api/types.js";
 import { formatErrorForMcp } from "../utils/errors.js";
+import { MAX_STARS, starsDelta } from "../utils/stars.js";
+
+/**
+ * Resolve a kid's profile from either a name (case-insensitive partial match)
+ * or a category ID. Returns the matching category, or undefined if none match.
+ */
+async function resolveProfile(nameOrId: string): Promise<CategoryResource | undefined> {
+  // Try an exact category-ID match first (IDs are numeric strings).
+  if (/^\d+$/.test(nameOrId.trim())) {
+    const categories = await getCategories();
+    const byId = categories.find((cat) => cat.id === nameOrId.trim());
+    if (byId) return byId;
+  }
+  return findCategoryByName(nameOrId);
+}
 
 export function registerRewardTools(server: McpServer): void {
   // get_rewards tool
@@ -398,6 +414,134 @@ Parameters:
               text: updated
                 ? `Updated points for ${assignee}: ${updated.current_point_balance} pts (lifetime: ${updated.lifetime_points_earned})`
                 : `Points updated for ${assignee}`,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [{ type: "text" as const, text: formatErrorForMcp(error) }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // grant_stars tool
+  server.tool(
+    "grant_stars",
+    `Award stars (reward points) directly to a kid's profile.
+
+Stars go straight onto the child's reward-point balance — this is not tied to
+completing a chore. Use it to hand out bonus stars.
+
+Use this when:
+- "Give Diana 3 stars for helping with dinner"
+- "Award Walter 10 stars"
+
+Parameters:
+- child (required): Kid's profile name (e.g., 'Diana') or profile/category ID
+- stars (required): Number of stars to add (1 to ${MAX_STARS})
+
+Returns: The child's updated star balance.`,
+    {
+      child: z.string().describe("Kid's profile name or profile/category ID"),
+      stars: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_STARS)
+        .describe(`Number of stars to add (1-${MAX_STARS})`),
+    },
+    async ({ child, stars }) => {
+      try {
+        const category = await resolveProfile(child);
+        if (!category) {
+          return {
+            content: [
+              {
+                type: "text" as const,
+                text: `Could not find a kid named "${child}". Use get_family_members to see available profiles.`,
+              },
+            ],
+            isError: true,
+          };
+        }
+
+        const name = category.attributes.label ?? child;
+        const balances = await addRewardPoints([category.id], starsDelta(stars, "grant"));
+        const updated = balances.find((b) => b.category_id === Number(category.id));
+
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: updated
+                ? `Gave ${name} ${stars} star${stars === 1 ? "" : "s"} — new balance: ${updated.current_point_balance} (lifetime: ${updated.lifetime_points_earned})`
+                : `Gave ${name} ${stars} star${stars === 1 ? "" : "s"}`,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [{ type: "text" as const, text: formatErrorForMcp(error) }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // deduct_stars tool
+  server.tool(
+    "deduct_stars",
+    `Remove stars (reward points) from a kid's profile.
+
+Subtracts stars from the child's reward-point balance. Use it to correct a
+mistake or take stars away.
+
+Use this when:
+- "Take 2 stars from Walter"
+- "Remove 5 stars from Diana"
+
+Parameters:
+- child (required): Kid's profile name (e.g., 'Diana') or profile/category ID
+- stars (required): Number of stars to remove (1 to ${MAX_STARS})
+
+Returns: The child's updated star balance.`,
+    {
+      child: z.string().describe("Kid's profile name or profile/category ID"),
+      stars: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_STARS)
+        .describe(`Number of stars to remove (1-${MAX_STARS})`),
+    },
+    async ({ child, stars }) => {
+      try {
+        const category = await resolveProfile(child);
+        if (!category) {
+          return {
+            content: [
+              {
+                type: "text" as const,
+                text: `Could not find a kid named "${child}". Use get_family_members to see available profiles.`,
+              },
+            ],
+            isError: true,
+          };
+        }
+
+        const name = category.attributes.label ?? child;
+        const balances = await addRewardPoints([category.id], starsDelta(stars, "deduct"));
+        const updated = balances.find((b) => b.category_id === Number(category.id));
+
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: updated
+                ? `Removed ${stars} star${stars === 1 ? "" : "s"} from ${name} — new balance: ${updated.current_point_balance} (lifetime: ${updated.lifetime_points_earned})`
+                : `Removed ${stars} star${stars === 1 ? "" : "s"} from ${name}`,
             },
           ],
         };
